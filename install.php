@@ -140,3 +140,57 @@ try {
 	}
 	throw $e;
 }
+
+// Scheduled-job support (fm_schedule_tool / frogman:runjobs). oc_jobs shipped as
+// an unused async-job scaffold with no notion of *when* to run; run_at plus the
+// scheduler's identity make it a deferred-execution queue. Same idempotent
+// SHOW COLUMNS guard as the migrations above, for the same reason: Doctrine's
+// reconciler doesn't reliably add columns to an already-created table.
+try {
+	$jobCols = $frogmanDb->query("SHOW COLUMNS FROM oc_jobs")->fetchAll(\PDO::FETCH_COLUMN);
+	if (!in_array('run_at', $jobCols, true)) {
+		$frogmanDb->query("ALTER TABLE oc_jobs ADD COLUMN run_at INT UNSIGNED NOT NULL DEFAULT 0 AFTER completed_at");
+	}
+	if (!in_array('scheduled_by', $jobCols, true)) {
+		$frogmanDb->query("ALTER TABLE oc_jobs ADD COLUMN scheduled_by VARCHAR(80) NOT NULL DEFAULT '' AFTER run_at");
+	}
+	// The runner's hot query is (status, run_at); without this it table-scans
+	// oc_jobs every minute forever.
+	$jobIdx = $frogmanDb->query("SHOW INDEX FROM oc_jobs")->fetchAll(\PDO::FETCH_ASSOC);
+	$haveDue = false;
+	foreach ($jobIdx as $ix) { if (($ix['Key_name'] ?? '') === 'idx_oc_jobs_due') { $haveDue = true; break; } }
+	if (!$haveDue) {
+		$frogmanDb->query("ALTER TABLE oc_jobs ADD INDEX idx_oc_jobs_due (status, run_at)");
+	}
+	if (function_exists('out')) {
+		out(_("Frogman: ensured oc_jobs has run_at, scheduled_by and the due-job index."));
+	}
+} catch (\Throwable $e) {
+	if (function_exists('out')) {
+		out(_("Frogman: oc_jobs schedule migration failed — ") . $e->getMessage());
+	}
+	throw $e;
+}
+
+// Cron entry that fires due jobs. Every minute is the resolution the scheduling
+// tools promise ("at 15:30" should not land at 15:34). removeAll first so a
+// re-run of install.php replaces the line instead of stacking duplicates.
+try {
+	// NB: Cron BMO's add() refuses a fully-wildcard schedule ("Can't add * * * * *
+	// programatically. Add it as a line.") — every-minute entries have to go
+	// through addLine() with the raw crontab line.
+	$frogmanCronCmd = '[ -x /usr/sbin/fwconsole ] && /usr/sbin/fwconsole frogman:runjobs --quiet > /dev/null 2>&1';
+	$frogmanCronLine = '* * * * * ' . $frogmanCronCmd;
+	$frogmanCron = FreePBX::create()->Cron;
+	$frogmanCron->removeAll('frogman:runjobs');
+	$frogmanCron->addLine($frogmanCronLine);
+	if (function_exists('out')) {
+		out(_("Frogman: installed the scheduled-job cron (every minute)."));
+	}
+} catch (\Throwable $e) {
+	// A missing cron only means scheduled jobs sit queued — the rest of the
+	// module is fine, so warn rather than abort the install.
+	if (function_exists('out')) {
+		out(_("Frogman: WARNING could not install the scheduled-job cron — ") . $e->getMessage());
+	}
+}

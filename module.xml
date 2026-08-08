@@ -161,8 +161,14 @@
 			<field name="created_at" type="integer" unsigned="true" default="0"/>
 			<field name="started_at" type="integer" unsigned="true" notnull="false"/>
 			<field name="completed_at" type="integer" unsigned="true" notnull="false"/>
+			<field name="run_at" type="integer" unsigned="true" default="0"/>
+			<field name="scheduled_by" type="string" length="80" default=""/>
 			<key name="idx_oc_jobs_status" type="index">
 				<column name="status"/>
+			</key>
+			<key name="idx_oc_jobs_due" type="index">
+				<column name="status"/>
+				<column name="run_at"/>
 			</key>
 		</table>
 		<table name="oc_aliases">
@@ -200,6 +206,10 @@
 		<command>
 			<name>frogman:chat</name>
 			<class>Chat</class>
+		</command>
+		<command>
+			<name>frogman:runjobs</name>
+			<class>RunJobs</class>
 		</command>
 	</console>
 	<supported>

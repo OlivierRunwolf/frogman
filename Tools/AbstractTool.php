@@ -38,6 +38,47 @@ abstract class AbstractTool {
 	}
 
 	/**
+	 * The timezone the PBX's humans actually think in.
+	 *
+	 * Do NOT use date_default_timezone_get() for anything a user typed or reads.
+	 * The ambient PHP timezone depends on how the tool was invoked: the web UI
+	 * runs UTC, and `fwconsole` hardcodes date_default_timezone_set('America/
+	 * Los_Angeles') near the top of /var/lib/asterisk/bin/fwconsole. So the same
+	 * "15:30" means three different instants depending on entry point. FreePBX's
+	 * own PHPTIMEZONE setting is the authoritative answer; fall back to the
+	 * system zone, then to whatever PHP has.
+	 */
+	protected function pbxTimeZone() {
+		$tz = null;
+		try {
+			if (!empty($this->freepbx->Config)) {
+				$tz = $this->freepbx->Config->get('PHPTIMEZONE');
+			}
+		} catch (\Throwable $e) {
+			$tz = null;
+		}
+		if (empty($tz) && is_readable('/etc/timezone')) {
+			$tz = trim((string)file_get_contents('/etc/timezone'));
+		}
+		if (empty($tz)) {
+			$tz = date_default_timezone_get();
+		}
+		try {
+			return new \DateTimeZone($tz);
+		} catch (\Throwable $e) {
+			return new \DateTimeZone('UTC');
+		}
+	}
+
+	/** Render an epoch in the PBX's timezone. */
+	protected function formatPbxTime($epoch, $fmt = 'Y-m-d H:i T') {
+		if (empty($epoch)) return '';
+		$d = new \DateTime('@' . (int)$epoch);
+		$d->setTimezone($this->pbxTimeZone());
+		return $d->format($fmt);
+	}
+
+	/**
 	 * Run a fwconsole command. Centralized wrapper so any FreePBX-side change to the
 	 * binary path or argv shape is patched in one place. Tools should call this rather
 	 * than reaching for exec() directly, so we stay within the FreePBX walls.
