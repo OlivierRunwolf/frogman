@@ -8,7 +8,9 @@ class NeedReload extends AbstractTool {
 	public function validate($params) { return true; }
 	public function requiredPermission() { return null; }
 	public function execute($params, $context) {
-		$needs = check_reload_needed();
+		// Without $implicit_grant, check_reload_needed() answers false to any caller that is not a GUI admin
+		// session, which is every API/CLI call: the flag would always read "no pending changes".
+		$needs = check_reload_needed(true);
 		return ['needs_reload' => !empty($needs), 'details' => $needs ?: 'No pending changes'];
 	}
 }

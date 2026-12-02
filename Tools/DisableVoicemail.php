@@ -17,6 +17,9 @@ class DisableVoicemail extends AbstractTool {
 		if (!$confirm) {
 			return ['dry_run' => true, 'message' => "Would disable voicemail on extension {$ext}. Reply yes to confirm."];
 		}
+		// Point the extension away from voicemail first (users.voicemail + AstDB, what the dialplan
+		// reads), then drop the box: delMailbox() alone left the dialplan sending calls to a missing box.
+		$this->freepbx->Voicemail->updateMailBoxContext($ext, 'novm');
 		$this->freepbx->Voicemail->delMailbox($ext);
 		return ['dry_run' => false, 'message' => "Voicemail disabled on extension {$ext}", 'needs_reload' => true];
 	}

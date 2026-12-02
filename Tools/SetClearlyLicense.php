@@ -81,6 +81,17 @@ class SetClearlyLicense extends AbstractTool {
 			];
 		}
 
+		// Assigning only flags the user "enabled" and lets clearlysp's seat lottery run: with every seat
+		// taken the user is left waiting, and silently takes the next seat anyone frees. Refuse instead.
+		if ($state === 'enabled') {
+			$counts = method_exists($cly, 'getUserCounts') ? $cly->getUserCounts() : null;
+			$total = (int)($counts['total'] ?? 0);
+			$assigned = (int)($counts['assigned'] ?? 0);
+			if ($total > 0 && $assigned >= $total) {
+				throw new \Exception("No free Clearly Anywhere seat ({$assigned} of {$total} assigned): nothing changed for extension {$ext}. Unassign another extension first.");
+			}
+		}
+
 		if (!$confirm) {
 			return [
 				'dry_run' => true,

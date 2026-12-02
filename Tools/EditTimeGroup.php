@@ -7,7 +7,8 @@ class EditTimeGroup extends AbstractTool {
 	public function description() { return 'Set hours on a time group. Params: id (required), times (required, array of time entries). Each entry: hour_start, minute_start, hour_finish, minute_finish, wday_start (mon-sun), wday_finish (mon-sun). Example: times=[{"hour_start":"09","minute_start":"00","hour_finish":"17","minute_finish":"00","wday_start":"mon","wday_finish":"fri"}]. Requires confirm:true.'; }
 	public function validate($params) {
 		if (empty($params['id'])) return 'Parameter "id" is required (time group ID)';
-		if (empty($params['times']) || !is_array($params['times'])) return 'Parameter "times" is required (array of time entries)';
+		// An empty array is allowed: it clears the group (FreePBX allows a group with no times).
+		if (!isset($params['times']) || !is_array($params['times'])) return 'Parameter "times" is required (array of time entries, [] to clear the group)';
 		return true;
 	}
 	public function permissionLevel() { return self::PERM_WRITE; }
@@ -44,6 +45,9 @@ class EditTimeGroup extends AbstractTool {
 				$days = ($t['wday_start'] ?? '*') . '-' . ($t['wday_finish'] ?? '*');
 				$hours = ($t['hour_start'] ?? '00') . ':' . ($t['minute_start'] ?? '00') . '-' . ($t['hour_finish'] ?? '00') . ':' . ($t['minute_finish'] ?? '00');
 				$preview[] = "{$days} {$hours}";
+			}
+			if (!$preview) {
+				return ['dry_run' => true, 'message' => "Would CLEAR every time on time group \"{$name}\" (ID: {$id}): it will match no time at all, so any time condition using it always takes its \"no match\" (closed) branch."];
 			}
 			return ['dry_run' => true, 'message' => "Would set hours on time group \"{$name}\" (ID: {$id}): " . implode(', ', $preview)];
 		}

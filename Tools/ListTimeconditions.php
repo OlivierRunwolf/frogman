@@ -17,6 +17,13 @@ class ListTimeconditions extends AbstractTool {
 					'id' => $tc['timeconditions_id'],
 					'name' => $tc['displayname'],
 					'state' => $state,
+					// The AstDB override the dialplan routes on: '' (follows the schedule), true/false
+					// (until the next scheduled change) or true_sticky/false_sticky (until reset).
+					'override' => is_string($state) ? $state : '',
+					'timegroup' => $tc['time'] ?? null,
+					'timezone' => $tc['timezone'] ?? null,
+					'truegoto' => $tc['truegoto'] ?? null,
+					'falsegoto' => $tc['falsegoto'] ?? null,
 				];
 			}
 		}

@@ -107,6 +107,10 @@ class EnableVoicemail extends AbstractTool {
 		}
 
 		$this->freepbx->Voicemail->addMailbox($ext, $settings);
+		// addMailbox() only writes voicemail.conf. The extension must also point at the mailbox
+		// (users.voicemail + AstDB AMPUSER/<ext>/voicemail): the dialplan reads that to send an
+		// unanswered call to voicemail, and with "novm" callers never reach the box just created.
+		$this->freepbx->Voicemail->updateMailBoxContext($ext, $settings['vmcontext']);
 
 		return [
 			'dry_run' => false,

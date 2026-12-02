@@ -7,6 +7,6 @@ class ListDndStatus extends AbstractTool {
 	public function description() { return 'List DND status for all extensions.'; }
 	public function validate($params) { return true; }
 	public function execute($params, $context) {
-		$statuses = $this->freepbx->Donotdisturb->getAllStatuses(); $result = []; foreach($statuses as $ext => $s) { $result[] = ['ext' => $ext, 'status' => $s]; } return ['count' => count($result), 'extensions' => $result];
+		$statuses = $this->freepbx->Donotdisturb->getAllStatuses(); $result = []; foreach($statuses as $ext => $s) { /* getAllStatuses() keys are AstDB paths ("/DND/2256") */ $result[] = ['ext' => basename((string)$ext), 'status' => $s]; } return ['count' => count($result), 'extensions' => $result];
 	}
 }
