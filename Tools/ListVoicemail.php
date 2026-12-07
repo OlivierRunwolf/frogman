@@ -16,6 +16,16 @@ class ListVoicemail extends AbstractTool {
 			return ['count' => count($settings), 'settings' => $settings];
 		}
 
+		// A box can outlive its extension's voicemail (fm_disable_voicemail keep_mailbox): "enabled" says
+		// whether the extension still sends calls to it (users.voicemail is not "novm").
+		$pointed = [];
+		try {
+			$sth = $this->freepbx->Database->query("SELECT extension, voicemail FROM users");
+			foreach ($sth->fetchAll(\PDO::FETCH_ASSOC) as $u) $pointed[(string)$u['extension']] = $u['voicemail'] !== 'novm';
+		} catch (\Exception $e) {
+			$pointed = null;
+		}
+
 		$result = [];
 		// Skip 'general' and 'zonemessages' — those are settings, not mailboxes
 		$skipContexts = ['general', 'zonemessages'];
@@ -30,6 +40,7 @@ class ListVoicemail extends AbstractTool {
 						'name' => $box['name'] ?? '',
 						'email' => $box['email'] ?? '',
 						'context' => $vmcontext,
+						'enabled' => $pointed === null ? true : ($pointed[(string)$ext] ?? false),
 					];
 				}
 			}
