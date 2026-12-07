@@ -15,10 +15,19 @@ class SetCallWaiting extends AbstractTool {
 	public function permissionLevel() { return self::PERM_WRITE; }
 	public function execute($params, $context) {
 		$ext = $params['ext'];
-		$state = in_array(strtolower($params['state']), ['on', 'enabled']) ? 'enabled' : 'disabled';
+		$on = in_array(strtolower($params['state']), ['on', 'enabled']);
+		$state = $on ? 'enabled' : 'disabled';
 		$confirm = !empty($params['confirm']) && $params['confirm'] === true;
 		if (!$confirm) return ['dry_run' => true, 'message' => "Would set call waiting to `{$state}` on extension {$ext}."];
-		$this->freepbx->Callwaiting->setStatusByExtension($ext, $state);
-		return ['dry_run' => false, 'message' => "Call waiting set to `{$state}` on extension {$ext}.", 'needs_reload' => true];
+		// The dialplan treats ANY value in CW/<ext> as "on" (EXTHASCW != ""): *70 writes ENABLED and *71
+		// deletes the key. Writing "disabled" left call waiting on. An empty state deletes the key.
+		$this->freepbx->Callwaiting->setStatusByExtension($ext, $on ? 'ENABLED' : '');
+		$actual = $this->freepbx->astman ? $this->freepbx->astman->database_get('CW', $ext) : null;
+		$present = !in_array($actual, [null, false, ''], true); // database_get() answers false for a missing key
+		if ($this->freepbx->astman && $present !== $on) {
+			throw new \Exception("Call waiting on {$ext} did not change (CW/{$ext} is \"{$actual}\")");
+		}
+		// AstDB only: the dialplan reads it on every call, nothing to reload.
+		return ['dry_run' => false, 'message' => "Call waiting set to `{$state}` on extension {$ext}.", 'needs_reload' => false];
 	}
 }

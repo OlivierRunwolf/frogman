@@ -2,6 +2,7 @@
 namespace FreePBX\modules\Frogman\Tools;
 
 require_once __DIR__ . '/AbstractTool.php';
+require_once __DIR__ . '/EnableVoicemail.php';
 
 class AddExtension extends AbstractTool {
 
@@ -91,7 +92,9 @@ class AddExtension extends AbstractTool {
 		$userman = $this->freepbx->Userman;
 		$existing = null;
 		try { $existing = $userman->getUserByDefaultExtension($ext); } catch (\Throwable $e) {}
-		$extraData = !empty($email) ? ['email' => $email] : [];
+		// addUser()'s 4th argument is the description, not the display name: without it the user shows
+		// as NULL in User Manager, UCP and the Clearly directory.
+		$extraData = ['displayname' => $name] + (!empty($email) ? ['email' => $email] : []);
 		$userId = null;
 		try {
 			if (empty($existing) || empty($existing['id'])) {
@@ -157,7 +160,24 @@ class AddExtension extends AbstractTool {
 			}
 		}
 
+		// Core's quick create ignores 'vm' (voicemail is the Voicemail module's own quick-create hook), so
+		// vm:yes used to leave the extension without a mailbox. Create it the way fm_enable_voicemail does:
+		// mailbox + users.voicemail/AstDB pointing at it.
+		$vmResult = null;
+		if (in_array(strtolower((string)$vm), ['yes', 'enabled', 'true', '1'], true)) {
+			try {
+				$vmParams = ['ext' => $ext, 'email' => $email, 'confirm' => true];
+				if ($vmpwd !== '') $vmParams['password'] = $vmpwd;
+				$vmResult = (new EnableVoicemail($this->freepbx, $this->frogman))->execute($vmParams, $context);
+			} catch (\Throwable $e) {
+				$vmResult = ['error' => $e->getMessage()];
+			}
+		}
+
 		$message = "Extension {$ext} ({$name}) created successfully";
+		if (is_array($vmResult)) {
+			$message .= isset($vmResult['error']) ? " — voicemail NOT created: {$vmResult['error']}" : ", with voicemail";
+		}
 		if (!empty($umPasswordToReturn)) {
 			$genNote = $umPasswordWasGenerated ? ' (auto-generated)' : '';
 			$resetHint = !empty($email)
@@ -175,6 +195,7 @@ class AddExtension extends AbstractTool {
 			'userman' => $umCreated,
 			'umpassword' => $umPasswordToReturn,
 			'email' => $email ?: null,
+			'voicemail' => is_array($vmResult) ? (isset($vmResult['error']) ? 'failed' : 'created') : 'none',
 		];
 	}
 }
